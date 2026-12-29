@@ -20,6 +20,7 @@ object PrefsCodec {
         })).put("sports", strings(p.sports)).put("competitions", strings(p.competitions))
         .put("manual", strings(p.manual)).put("muted", strings(p.muted))
         .put("favorites", strings(p.favorites)).put("enabled", p.enabled)
+        .put("briefing",p.briefing).put("guideAlerts",p.guideAlerts).put("clashAlerts",p.clashAlerts)
         .put("offsets", JSONArray(p.offsets.sorted())).put("quietEnabled", p.quietEnabled)
         .put("quietStart", p.quietStart).put("quietEnd", p.quietEnd)
         .put("includeShows", p.includeShows).put("refreshHours", p.refreshHours).put("theme", p.theme)
@@ -40,6 +41,8 @@ object PrefsCodec {
             sports = stringSet(p, "sports"), competitions = stringSet(p, "competitions"),
             manual = stringSet(p, "manual"), muted = stringSet(p, "muted"), favorites = stringSet(p, "favorites"),
             enabled = p.optBoolean("enabled", true),
+            briefing = p.optBoolean("briefing"), guideAlerts = p.optBoolean("guideAlerts",true),
+            clashAlerts = p.optBoolean("clashAlerts",true),
             offsets = offsets?.let { a -> (0 until a.length()).map { a.optInt(it, -1) }.filter { it in 0..1440 }.toSet() }
                 ?.takeIf { it.isNotEmpty() } ?: setOf(30),
             quietEnabled = p.optBoolean("quietEnabled"),

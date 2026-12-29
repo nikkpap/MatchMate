@@ -11,8 +11,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // CI (GitHub Actions) passes -PappVersionCode / -PappVersionName for every release build.
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 116
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.4.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 117
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -46,6 +46,8 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 dependencies {
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.1")

@@ -83,6 +83,7 @@ private const val LIVE_WINDOW_MIN = 150L
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                 listOf(Triple(t("Πρόγραμμα", "Schedule"), Icons.Rounded.Tv, 0),
+                    Triple(t("Σκορ", "Scores"), Icons.Rounded.Leaderboard, 3),
                     Triple(t("Επιλογές", "Following"), Icons.Rounded.FavoriteBorder, 1),
                     Triple(t("Ρυθμίσεις", "Settings"), Icons.Rounded.Tune, 2)).forEach { (label, icon, index) ->
                     NavigationBarItem(selected = tab == index, onClick = { tab = index },
@@ -106,6 +107,7 @@ private const val LIVE_WINDOW_MIN = 150L
             }
             when (tab) {
                 0 -> ProgrammeScreen(state, onUpdate, onRefresh, onDismissError, { tab = it }, { detail = it }, { about = true })
+                3 -> ScoreScreen()
                 1 -> FollowingScreen(state, onUpdate)
                 2 -> SettingsScreen(state, onUpdate, onNotificationPermission, onExactPermission, onSystemSettings,
                     { toast(if (onTest()) t("Στάλθηκε δοκιμαστική ειδοποίηση.", "Test notification sent.")
@@ -204,8 +206,12 @@ private const val LIVE_WINDOW_MIN = 150L
     val available = remember(state.events) {
         (state.events.map { it.sport } + state.events.mapNotNull { it.series }).distinct()
     }
+    val clashes = remember(state.events,prefs) { overlaps(state.events,prefs) }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val canGoUp by remember { derivedStateOf { scroll.firstVisibleItemIndex > 3 } }
     PullToRefreshBox(isRefreshing = state.loading, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (view == "mine" || !state.notificationsAllowed || !prefs.enabled) item {
             TextButton(onClick = { goTab(2) }, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Icon(Icons.Rounded.Notifications, null, Modifier.size(18.dp))
@@ -323,9 +329,17 @@ private const val LIVE_WINDOW_MIN = 150L
                         Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
+            val pivot = if (date == today) events.indexOfFirst { it.startsAt > now } else -2
             items(events, key = { it.id }) { event ->
+                if (events.getOrNull(pivot) == event) NowLine(now)
+                clashes[event.id]?.firstOrNull()?.let { other ->
+                    Text(t("Πιθανή επικάλυψη με ", "Possible overlap with ") + other.local.format(TimeFormat) + " · " + other.title,
+                        Modifier.padding(horizontal = 22.dp, vertical = 5.dp).clickable { open(other) },
+                        color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
+                }
                 BroadcastCard(event, prefs, now, Modifier.padding(horizontal = 20.dp).animateItem(), { open(event) }, update)
             }
+            if (pivot == -1) item(key = "now-end") { NowLine(now) }
         }
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
@@ -340,6 +354,20 @@ private const val LIVE_WINDOW_MIN = 150L
             }
         }
     }
+    if (canGoUp) SmallFloatingActionButton(onClick = { scope.launch { scroll.animateScrollToItem(0) } },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        Icon(Icons.Rounded.KeyboardArrowUp,t("Επιστροφή στην αρχή","Back to top"))
+    }
+    }
+}
+
+@Composable private fun NowLine(now: Instant) {
+    val t = LocalTxt.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp),verticalAlignment = Alignment.CenterVertically) {
+        Text(t("ΤΩΡΑ  ","NOW  ") + now.atZone(Athens).format(TimeFormat),
+            style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        HorizontalDivider(Modifier.weight(1f),color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -414,7 +442,7 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
         border = BorderStroke(1.dp, if (imminent && reminder) MaterialTheme.colorScheme.primary.copy(alpha = .6f) else MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(sportAccent(key).copy(alpha = if (started && !live) .35f else .9f)))
-            Row(Modifier.weight(1f).padding(start = 12.dp, top = 14.dp, bottom = 14.dp, end = 4.dp).alpha(if (started && !live) .6f else 1f),
+            Row(Modifier.weight(1f).padding(start = 12.dp, top = 14.dp, bottom = 14.dp, end = 4.dp).alpha(if (started && !live) .8f else 1f),
                 verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(58.dp)) {
                     Text(event.local.format(TimeFormat), fontWeight = FontWeight.Bold, fontSize = 17.sp,
@@ -423,7 +451,15 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
                     Icon(sportIcon(key), null, Modifier.size(21.dp), tint = sportAccent(key))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(event.title, style = MaterialTheme.typography.titleMedium)
+                    if (event.teamNames.size == 2) {
+                        event.teamNames.forEach { name ->
+                            Row(Modifier.padding(bottom = 4.dp),verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Badge(teamBadge(event.sport,name),Modifier.size(23.dp))
+                                Text(name,style = MaterialTheme.typography.titleSmall,fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    } else Text(event.title, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(5.dp))
                     Text(event.competitions.firstOrNull()?.label ?: t.sport(key, event.sportLabel),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -431,7 +467,7 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
                             Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Tv, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.secondary)
+                                Badge(channelBadge(event.channel),Modifier.size(42.dp,20.dp))
                                 Spacer(Modifier.width(5.dp)); Text(event.channel, style = MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -453,13 +489,13 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
                     }
                 }
                 Column {
-                    IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); update { toggleFavorite(event, it) } }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); update { toggleFavorite(event, it) } }, modifier = Modifier.size(48.dp)) {
                         Icon(if (event.id in prefs.favorites) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             if (event.id in prefs.favorites) t("Αφαίρεση από αγαπημένα", "Remove from favourites") else t("Προσθήκη στα αγαπημένα", "Add to favourites"),
                             Modifier.size(21.dp), tint = if (event.id in prefs.favorites) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); update { toggleReminder(event, it) } },
-                        enabled = !started, modifier = Modifier.size(44.dp)) {
+                        enabled = !started, modifier = Modifier.size(48.dp)) {
                         Icon(if (reminder) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                             if (reminder) t("Απενεργοποίηση υπενθύμισης", "Turn reminder off") else t("Προσθήκη υπενθύμισης", "Add reminder"),
                             Modifier.size(21.dp).alpha(if (reminder && !prefs.enabled) .45f else 1f),

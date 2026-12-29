@@ -81,9 +81,26 @@ import java.time.LocalDate
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            Text(t("Στον δικό σου χρόνο.", "On your own time."), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(7.dp))
-            Text(t("Εσύ διαλέγεις πότε θα χτυπήσει το κουδουνάκι.", "You choose when the bell rings."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Panel(Modifier.fillMaxWidth()) {
+                SectionTitle(t("Η ημέρα σου", "Your day"))
+                Spacer(Modifier.height(12.dp))
+                SwitchSetting(t("Πρωινή σύνοψη", "Morning digest"),
+                    t("Στις 09:00 ώρα Ελλάδας με τους αγώνες της ημέρας.", "Today's matches at 09:00 Athens time."), p.briefing) { on ->
+                    update { it.copy(briefing = on) }
+                    if (on && !state.notificationsAllowed) notificationPermission()
+                }
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                SwitchSetting(t("Αλλαγές προγράμματος", "Schedule changes"),
+                    t("Ώρα, κανάλι ή αφαίρεση αγώνα που ακολουθείς, κατά την ανανέωση.", "Time, channel or removals for your games on refresh."), p.guideAlerts) { on ->
+                    update { it.copy(guideAlerts = on) }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                SwitchSetting(t("Πιθανές επικαλύψεις", "Possible clashes"),
+                    t("Ειδοποίηση για δικούς σου αγώνες που πέφτουν μαζί. Εκτίμηση διάρκειας 90–120 λεπτά.",
+                        "Notify about overlapping picks. Estimated duration 90–120 minutes."),p.clashAlerts) { on ->
+                    update { it.copy(clashAlerts = on) }
+                }
+            }
         }
         item {
             Panel(Modifier.fillMaxWidth()) {

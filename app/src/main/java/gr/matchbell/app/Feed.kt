@@ -46,7 +46,7 @@ class FeedClient {
         connection.connectTimeout = 15_000
         connection.readTimeout = 20_000
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "MatchMate/0.4 Android")
+        connection.setRequestProperty("User-Agent", "MatchMate/0.5 Android")
         try {
             check(connection.responseCode == 200) { "Η πηγή απάντησε με HTTP ${connection.responseCode}." }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->

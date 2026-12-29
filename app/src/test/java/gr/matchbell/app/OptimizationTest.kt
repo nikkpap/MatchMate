@@ -74,8 +74,10 @@ class OptimizationTest {
         assertFalse(backgroundSyncNeeded(manual.copy(muted = setOf("1")), listOf(game()), now))
         assertFalse(backgroundSyncNeeded(manual, emptyList(), now))
     }
-    @Test fun starsAloneDoNotEnableBackgroundWork() {
-        assertFalse(backgroundSyncNeeded(Preferences(favorites = setOf("1")), listOf(game()), now))
+    @Test fun starsNeedSyncOnlyForGuideChanges() {
+        val p = Preferences(favorites = setOf("1"))
+        assertFalse(backgroundSyncNeeded(p.copy(guideAlerts = false), listOf(game()), now))
+        assertTrue(backgroundSyncNeeded(p, listOf(game()), now))
     }
     @Test fun freshCacheSkipsNetworkUntilChosenInterval() {
         assertFalse(needsRefresh(now, now.plusSeconds(3 * 3600 - 1), 3))

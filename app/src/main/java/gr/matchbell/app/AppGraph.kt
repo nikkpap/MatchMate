@@ -38,7 +38,13 @@ class AppGraph private constructor(context: Context) {
         val exact = reminders.exactAllowed()
         val count = if (reschedule) reminders.reconcile(snapshot.events, snapshot.prefs, Instant.now(), force)
             else snapshot.scheduled
+        val previous = mutable.value
         mutable.value = snapshot.copy(notificationsAllowed = allowed, exactAllowed = exact, scheduled = count)
+        runCatching { MatchWidget.render(context,mutable.value) }
+        runCatching { DayAlerts.schedule(context,snapshot.prefs,allowed) }
+        if (previous.events != snapshot.events || previous.prefs != snapshot.prefs) {
+            runCatching { DayAlerts.compare(context,previous,mutable.value) }
+        }
         configureSync(mutable.value)
     }
     suspend fun restore(force: Boolean = false) = withContext(Dispatchers.IO) {
@@ -161,7 +167,7 @@ private suspend fun awaitOperation(operation: Operation) = suspendCancellableCor
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = AppGraph.get(applicationContext)
-        if (!graph.backgroundActive()) return Result.success()
+        if (!graph.backgroundActive() && !MatchWidget.installed(applicationContext)) return Result.success()
         val ok = graph.refresh(force = false)
         return if (ok) Result.success() else if (runAttemptCount < 3) Result.retry() else Result.failure()
     }

@@ -26,7 +26,7 @@ fun Preferences.reminderSettings(): Preferences =
 
 fun backgroundSyncNeeded(prefs: Preferences, events: List<Broadcast>, now: Instant): Boolean =
     prefs.enabled && prefs.offsets.any { it in 0..1440 } &&
-        (prefs.teams.isNotEmpty() || prefs.sports.isNotEmpty() || prefs.competitions.isNotEmpty() ||
+        (prefs.briefing || (prefs.guideAlerts && events.any { it.id in prefs.favorites && it.startsAt > now }) || prefs.teams.isNotEmpty() || prefs.sports.isNotEmpty() || prefs.competitions.isNotEmpty() ||
             events.any { it.id in prefs.manual && it.startsAt > now && prefs.wantsReminder(it) })
 
 /** Also refresh across an Athens date boundary, because the request's seven-day window moves. */

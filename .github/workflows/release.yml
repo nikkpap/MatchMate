@@ -53,7 +53,7 @@ jobs:
       - name: Test & build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assemblePreview \
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assemblePreview :wear:assembleRelease \
             -PappVersionCode=${{ steps.version.outputs.code }} \
             -PappVersionName=${{ steps.version.outputs.name }}
 
@@ -63,6 +63,7 @@ jobs:
           mkdir -p dist
           APK="dist/MatchMate-${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/preview/app-preview.apk "$APK"
+          zip -j "dist/MatchMate-Wear-${{ steps.version.outputs.name }}.zip" wear/build/outputs/apk/release/wear-release.apk
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
           echo "path=$APK" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -70,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MatchMate-${{ steps.version.outputs.name }}
-          path: dist/*.apk
+          path: dist/*
 
       - name: Publish release
         if: github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[no release]')
@@ -82,5 +83,5 @@ jobs:
             echo
             echo "SHA-256: ${{ steps.apk.outputs.sha }}"
           } > notes.md
-          gh release create "v${{ steps.version.outputs.name }}" "${{ steps.apk.outputs.path }}" \
+          gh release create "v${{ steps.version.outputs.name }}" "${{ steps.apk.outputs.path }}" dist/*.zip \
             --title "MatchMate ${{ steps.version.outputs.name }}" --notes-file notes.md --latest

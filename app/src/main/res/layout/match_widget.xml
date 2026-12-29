@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/widget_title" android:textColor="#56E6C7" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textSize="14sp" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"/>
+    <TextView android:id="@+id/first_match" android:textColor="#F4FAFF" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textSize="14sp" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"/>
+    <TextView android:id="@+id/second_match" android:textColor="#F4FAFF" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textSize="14sp" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"/>
+    <TextView android:id="@+id/third_match" android:textColor="#F4FAFF" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textSize="14sp" android:gravity="center_vertical" android:maxLines="2" android:ellipsize="end"/>
+</LinearLayout>
