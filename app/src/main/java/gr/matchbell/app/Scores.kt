@@ -99,7 +99,12 @@ object Scores {
         val root = JSONObject(data)
         val groups = root.optJSONArray("children")?.objects().orEmpty().ifEmpty { listOf(root) }
         return groups.flatMap { group ->
-            group.getJSONObject("standings").getJSONArray("entries").objects().mapIndexed { i,row ->
+            group.getJSONObject("standings").getJSONArray("entries").objects().sortedBy { entry ->
+                // ESPN may return the conference in reverse order. Use its explicit position.
+                entry.getJSONArray("stats").objects().firstOrNull {
+                    it.text("name") in setOf("rank","playoffSeed")
+                }?.optInt("value", Int.MAX_VALUE) ?: Int.MAX_VALUE
+            }.mapIndexed { i,row ->
                 val stats = row.getJSONArray("stats").objects().associate { it.getString("name") to it.optString("displayValue") }
                 val team = row.getJSONObject("team")
                 val label = if (groups.size > 1) group.optString("name") + " · " else ""

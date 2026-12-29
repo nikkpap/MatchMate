@@ -41,6 +41,13 @@ class DayTest {
         assertEquals("1 – 0",r.value)
         assertEquals("A",r.name)
     }
+    @Test fun conferenceUsesExplicitRank() {
+        val json = """{"children":[{"standings":{"entries":[
+            {"team":{"displayName":"Last"},"stats":[{"name":"playoffSeed","value":15}]},
+            {"team":{"displayName":"Top"},"stats":[{"name":"playoffSeed","value":1}]}
+        ]}}]}"""
+        assertEquals("1. Top",Scores.standings(json).first().name)
+    }
     @Test fun badges() {
         assertNotNull(channelBadge("Novasports 1HD"))
         assertNotNull(channelBadge("ΕΡΤ2 ΣΠΟΡ"))
