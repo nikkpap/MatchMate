@@ -99,7 +99,7 @@ class ReminderEngine(private val context: Context, private val store: Store) {
         if (now < reminder.at || now > event.startsAt.plusSeconds(120)) return null
         val t = txtFor(prefs.language)
         // Round up so a 30-minute reminder fired a few seconds late still says "30", not "29".
-        val remaining = ((event.startsAt.toEpochMilli() - now.toEpochMilli() + 59_999) / 60000).coerceAtLeast(0)
+        val remaining = minutesUntil(now, event.startsAt)
         val whenText = if (remaining == 0L) t("Ξεκινά τώρα!", "Starting now!")
             else t("Ξεκινά σε $remaining λεπτά", "Starts in $remaining minutes")
         val channelId = "sport-${event.series ?: event.sport}"

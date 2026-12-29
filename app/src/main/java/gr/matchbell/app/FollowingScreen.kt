@@ -230,8 +230,8 @@ import androidx.compose.ui.unit.dp
             3 -> {
                 item {
                     SectionTitle(t("Τα κανάλια μου", "My channels"),
-                        t("Ξετσέκαρε όσα κανάλια δεν έχεις (π.χ. συνδρομητικά). Κρύβονται από το πρόγραμμα και δεν δίνουν αυτόματες υπενθυμίσεις. Το μεμονωμένο κουδουνάκι ισχύει πάντα.",
-                            "Untick channels you don't have (e.g. pay-TV). They're hidden from the schedule and skip automatic reminders. A single bell always works."))
+                        t("Ξετσέκαρε όσα κανάλια δεν έχεις (π.χ. συνδρομητικά). Κρύβονται στις φιλτραρισμένες προβολές και δεν δίνουν αυτόματες υπενθυμίσεις. Το μεμονωμένο κουδουνάκι ισχύει πάντα.",
+                            "Untick channels you don't have (e.g. pay-TV). They're hidden in filtered views and skip automatic reminders. A single bell always works."))
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { update { it.copy(hiddenChannels = emptySet()) } }, enabled = prefs.hiddenChannels.isNotEmpty()) {

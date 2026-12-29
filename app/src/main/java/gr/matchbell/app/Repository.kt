@@ -32,7 +32,7 @@ class Store(context: Context) {
         val events = try {
             val o = cache.getString("feed", null)?.let(::JSONObject) ?: legacy ?: JSONObject()
             lastSync = o.optLong("lastSync", 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
-            decodeEvents(o.optJSONArray("events") ?: JSONArray())
+            decodeEvents(o.optJSONArray("events") ?: JSONArray()).also { if (it.isEmpty()) lastSync = null }
         } catch (_: Exception) {
             // A broken cache only costs one download; preferences stay intact.
             lastSync = null

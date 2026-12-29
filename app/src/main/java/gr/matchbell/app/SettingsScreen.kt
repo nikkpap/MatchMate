@@ -44,6 +44,9 @@ import java.time.LocalDate
     val t = LocalTxt.current
     val p = state.prefs
     val context = LocalContext.current
+    val appVersion = remember(context) {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
     val scope = rememberCoroutineScope()
     var custom by rememberSaveable { mutableStateOf("") }
     var reset by rememberSaveable { mutableStateOf(false) }
@@ -52,7 +55,7 @@ import java.time.LocalDate
     // Backup: a small JSON file through the system file picker (no storage permission needed).
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = PrefsCodec.exportBackup(p, "0.3.0")
+        val text = PrefsCodec.exportBackup(p, appVersion)
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null } catch (_: Exception) { false }
@@ -226,7 +229,7 @@ import java.time.LocalDate
         }
         item {
             Panel(Modifier.fillMaxWidth()) {
-                SectionTitle(t("Σχετικά", "About"), t("MatchMate 0.3.0 · Ανεξάρτητη εφαρμογή", "MatchMate 0.3.0 · Independent app"))
+                SectionTitle(t("Σχετικά", "About"), t("MatchMate $appVersion · Ανεξάρτητη εφαρμογή", "MatchMate $appVersion · Independent app"))
                 Spacer(Modifier.height(12.dp))
                 LanguageSwitch(p, update)
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))

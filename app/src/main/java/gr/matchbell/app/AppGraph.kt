@@ -63,7 +63,7 @@ class AppGraph private constructor(context: Context) {
                 }
                 true
             } catch (cancel: CancellationException) {
-                mutex.withLock { mutable.value = mutable.value.copy(loading = false) }
+                withContext(NonCancellable) { mutex.withLock { mutable.value = mutable.value.copy(loading = false) } }
                 throw cancel
             } catch (_: Exception) {
                 mutex.withLock {

@@ -18,7 +18,7 @@ object FeedParser {
         val array = JSONArray(text)
         val events = (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
-            require(item.has("id") && item.has("scheduleDate") && item.has("title")) {
+            require(item.text("id") != null && item.has("scheduleDate") && item.has("title")) {
                 "Η μορφή των δεδομένων έχει αλλάξει."
             }
             val date = LocalDateTime.parse(item.getString("scheduleDate"), FeedDateFormat)
@@ -31,7 +31,7 @@ object FeedParser {
                 if (name.isEmpty() && label.isEmpty()) return@mapNotNull null
                 Tag(sportTag(name, label), label)
             }
-            Broadcast(item.get("id").toString(), date, item.text("title") ?: "—",
+            Broadcast(requireNotNull(item.text("id")), date, item.text("title") ?: "—",
                 item.optJSONObject("channel")?.text("name") ?: "Κανάλι μη διαθέσιμο",
                 tags, item.text("description") ?: "")
         }
@@ -46,7 +46,7 @@ class FeedClient {
         connection.connectTimeout = 15_000
         connection.readTimeout = 20_000
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "MatchMate/0.3 Android")
+        connection.setRequestProperty("User-Agent", "MatchMate/0.4 Android")
         try {
             check(connection.responseCode == 200) { "Η πηγή απάντησε με HTTP ${connection.responseCode}." }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
@@ -60,7 +60,10 @@ class FeedClient {
                 }
                 out.toString()
             }
-            return FeedParser.parse(text)
+            return FeedParser.parse(text).also { events ->
+                // An empty or stale response must not erase the cached week and its alarms.
+                check(events.any { it.local.toLocalDate() in date..date.plusDays(6) })
+            }
         } finally { connection.disconnect() }
     }
 }

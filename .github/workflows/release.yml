@@ -43,7 +43,8 @@ jobs:
         id: version
         run: |
           BASE=$(grep '^appVersionBase=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          NAME="${BASE}.${{ github.run_number }}"
+          FIRST=$(grep '^appVersionFirstRun=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          NAME="${BASE}.$((GITHUB_RUN_NUMBER - FIRST))"
           CODE=$((100 + ${{ github.run_number }}))
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"

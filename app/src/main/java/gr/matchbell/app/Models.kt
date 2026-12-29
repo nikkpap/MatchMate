@@ -165,7 +165,7 @@ data class Preferences(
     val palette: String = "mint",
     /** el · en */
     val language: String = "el",
-    /** TV channels the user cannot watch. Hidden from the schedule and automatic reminders. */
+    /** TV channels the user cannot watch. Hidden from filtered views and automatic reminders. */
     val hiddenChannels: Set<String> = emptySet(),
     /**
      * Saved profile "what I watch": applies to the schedule AND to automatic reminders.
@@ -173,7 +173,7 @@ data class Preferences(
      */
     val scopeGender: String = "all",
     val scopeSports: Set<String> = emptySet(),
-    /** Last schedule view (all / mine / stars), remembered between launches. */
+    /** Legacy backup field. Fresh launches open the daily matches. */
     val programmeView: String = "all",
     /**
      * Optional team filter per competition: competition key -> team names.

@@ -177,12 +177,11 @@ private const val LIVE_WINDOW_MIN = 150L
     }
     val today = now.atZone(Athens).toLocalDate()
     var dateKey by rememberSaveable { mutableStateOf(today.toString()) }
-    // View, men/women and sports are saved in preferences: they survive restarts and
-    // the same profile drives automatic reminders (see Preferences.inScope).
-    val view = state.prefs.programmeView
+    // A fresh launch always opens the complete match list. Retain navigation on rotation.
+    var view by rememberSaveable { mutableStateOf("matches") }
     var search by rememberSaveable { mutableStateOf("") }
     var showSearch by rememberSaveable { mutableStateOf(false) }
-    var showPast by rememberSaveable { mutableStateOf(false) }
+    var showPast by rememberSaveable(dateKey) { mutableStateOf(true) }
     val prefs = state.prefs
     val dates = remember(today) { (0L..6L).map { today.plusDays(it) } }
     LaunchedEffect(today) {
@@ -192,55 +191,35 @@ private const val LIVE_WINDOW_MIN = 150L
         state.events.filter { prefs.interested(it) }.map { it.id }.toSet()
     }
     val searchKey = remember(search) { normalized(search) }
-    val matching = remember(state.events, dateKey, view, prefs.scopeGender, prefs.scopeSports, searchKey, interestedIds, prefs.favorites, prefs.hiddenChannels, prefs.manual) {
-        state.events.filter { e ->
-            (dateKey == "week" || e.localDay == dateKey) &&
-                (prefs.channelVisible(e) || e.id in prefs.manual || e.id in prefs.favorites) &&
-                (view == "all" || (view == "mine" && e.id in interestedIds) || (view == "stars" && e.id in prefs.favorites)) &&
-                (view == "stars" || e.id in prefs.manual || prefs.inScope(e)) &&
-                (searchKey.isBlank() || e.searchText.contains(searchKey))
-        }.sortedBy { it.startsAt }
+    val matching = remember(state.events, dates, dateKey, view, prefs, searchKey) {
+        programmeRows(state.events, today, dateKey, view, prefs, searchKey)
     }
-    // Broadcasts that ended long ago are folded away so today opens on what is next.
     val pastCutoff = now.minusSeconds(LIVE_WINDOW_MIN * 60)
     val pastCount = remember(matching, pastCutoff.epochSecond / 60) { matching.count { it.startsAt < pastCutoff } }
     val filtered = if (showPast) matching else matching.filter { it.startsAt >= pastCutoff }
     val next = remember(state.events, now, interestedIds) {
-        state.events.firstOrNull { it.startsAt > now && it.id in interestedIds }
+        state.events.firstOrNull { it.localDay == today.toString() && it.startsAt > now && it.id in interestedIds }
     }
     val grouped = remember(filtered) { filtered.groupBy { it.local.toLocalDate() } }
     val available = remember(state.events) {
         (state.events.map { it.sport } + state.events.mapNotNull { it.series }).distinct()
     }
     PullToRefreshBox(isRefreshing = state.loading, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Text(t("Το παιχνίδι ξεκινά εδώ.", "Game on."), style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(6.dp))
-                Text(t("Αγώνες, κανάλια και οι δικές σου υπενθυμίσεις.", "Matches, channels and your own reminders."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        item {
-            Surface(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { goTab(2) },
-                color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (state.notificationsAllowed && prefs.enabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                        null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(9.dp))
-                    Text(when {
-                        !state.notificationsAllowed -> t("Ενεργοποίησε τις ειδοποιήσεις", "Turn on notifications")
-                        !prefs.enabled -> t("Οι υπενθυμίσεις είναι σε παύση", "Reminders are paused")
-                        else -> t("${state.scheduled} προγραμματισμένες υπενθυμίσεις", "${state.scheduled} reminders scheduled")
-                    }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(17.dp))
-                }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (view == "mine" || !state.notificationsAllowed || !prefs.enabled) item {
+            TextButton(onClick = { goTab(2) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Icon(Icons.Rounded.Notifications, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(when {
+                    !state.notificationsAllowed -> t("Ενεργοποίησε τις ειδοποιήσεις", "Turn on notifications")
+                    !prefs.enabled -> t("Οι υπενθυμίσεις είναι σε παύση", "Reminders are paused")
+                    else -> t("${state.scheduled} προγραμματισμένες υπενθυμίσεις", "${state.scheduled} reminders scheduled")
+                })
             }
         }
         if (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Ready)
             item(key = "update-banner") { UpdateBanner(Modifier.padding(horizontal = 20.dp), openAbout) }
-        if (!prefs.hasSelections) {
+        if (view == "mine" && !prefs.hasSelections) {
             item {
                 Panel(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { goTab(1) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +234,7 @@ private const val LIVE_WINDOW_MIN = 150L
                     }
                 }
             }
-        } else if (next != null) {
+        } else if (view == "mine" && next != null && dateKey == today.toString() && searchKey.isBlank()) {
             item { NextBroadcast(next, now, Modifier.padding(horizontal = 20.dp)) { open(next) } }
         }
         if (state.error != null) {
@@ -292,11 +271,10 @@ private const val LIVE_WINDOW_MIN = 150L
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    listOf("all" to t("Όλα", "All"), "mine" to t("Για μένα", "For me"), "stars" to "★").forEachIndexed { i, (key, label) ->
-                        SegmentedButton(selected = view == key, onClick = { update { p -> p.copy(programmeView = key) } }, shape = SegmentedButtonDefaults.itemShape(i, 3)) {
-                            Text(label, maxLines = 1)
-                        }
+                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("matches" to t("Αγώνες", "Matches"), "all" to t("Φίλτρα", "Filters"),
+                        "mine" to t("Για μένα", "For me"), "stars" to t("Αγαπημένα", "Favourites"))) { (key, label) ->
+                        FilterChip(selected = view == key, onClick = { view = key }, label = { Text(label) })
                     }
                 }
                 IconButton(onClick = { showSearch = !showSearch; if (!showSearch) search = "" }) {
@@ -311,22 +289,19 @@ private const val LIVE_WINDOW_MIN = 150L
                 trailingIcon = if (search.isNotEmpty()) ({ IconButton(onClick = { search = "" }) { Icon(Icons.Rounded.Clear, t("Καθαρισμός", "Clear")) } }) else null,
                 shape = RoundedCornerShape(16.dp))
         }
-        item {
+        if (view == "all" || view == "mine") item {
             ProfileFilters(prefs, update, available.ifEmpty { listOf("podosfairo", "basket", "tennis", "volley") },
                 Modifier.padding(horizontal = 20.dp), state.events)
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Μεταδόσεις", "Broadcasts"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                Text("${filtered.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-        }
-        if (pastCount > 0) item(key = "past-toggle") {
-            TextButton(onClick = { showPast = !showPast }, Modifier.padding(horizontal = 12.dp)) {
-                Icon(if (showPast) Icons.Rounded.ExpandLess else Icons.Rounded.History, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (showPast) t("Απόκρυψη προηγούμενων", "Hide earlier")
-                    else t("Εμφάνιση προηγούμενων ($pastCount)", "Show earlier ($pastCount)"))
+                val heading = if (dateKey == "week") t("Εβδομάδα", "Week")
+                    else java.time.LocalDate.parse(dateKey).format(t.pattern("EEE d MMM"))
+                Text("$heading · ${filtered.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (pastCount > 0) TextButton(onClick = { showPast = !showPast }) {
+                    Text(if (showPast) t("Απόκρυψη παλιών", "Hide earlier")
+                        else t("Προηγούμενα ($pastCount)", "Earlier ($pastCount)"))
+                }
             }
         }
         if (filtered.isEmpty()) {
@@ -360,7 +335,7 @@ private const val LIVE_WINDOW_MIN = 150L
                     Text(t("Ενημέρωση: ", "Updated: ") + it.atZone(Athens).format(t.pattern("dd/MM HH:mm")),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (prefs.hiddenChannels.isNotEmpty()) Text(t("Κρυφά κανάλια: ${prefs.hiddenChannels.size}", "Hidden channels: ${prefs.hiddenChannels.size}"),
+                if (view != "matches" && prefs.hiddenChannels.isNotEmpty()) Text(t("Κρυφά κανάλια: ${prefs.hiddenChannels.size}", "Hidden channels: ${prefs.hiddenChannels.size}"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -396,7 +371,7 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
 
 @Composable private fun NextBroadcast(event: Broadcast, now: Instant, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTxt.current
-    val minutes = Duration.between(now, event.startsAt).toMinutes()
+    val minutes = minutesUntil(now, event.startsAt)
     Surface(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface))).padding(20.dp)) {
@@ -429,7 +404,7 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
     val t = LocalTxt.current
     val haptic = LocalHapticFeedback.current
     val reminder = prefs.bellOn(event)
-    val untilStart = Duration.between(now, event.startsAt).toMinutes()
+    val untilStart = minutesUntil(now, event.startsAt)
     val started = event.startsAt <= now
     val imminent = !started && untilStart <= 60
     val live = started && Duration.between(event.startsAt, now).toMinutes() < LIVE_WINDOW_MIN
@@ -465,7 +440,7 @@ fun localError(error: String, t: Txt): String = if (!t.en) error else when {
                             live -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(8.dp)) {
                                 Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     LiveDot(); Spacer(Modifier.width(5.dp))
-                                    Text(t("Σε εξέλιξη", "On air"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text(t("Ξεκίνησε", "Started"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                                 }
                             }
                             imminent -> Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
@@ -586,7 +561,7 @@ fun shareText(event: Broadcast, t: Txt): String =
             }
             if (event.channel !in prefs.hiddenChannels) TextButton(onClick = {
                 update { it.copy(hiddenChannels = it.hiddenChannels + event.channel) }
-                toast(t("Το «${event.channel}» κρύφτηκε. Επαναφορά: Επιλογές → Κανάλια.", "“${event.channel}” hidden. Undo: Following → Channels."))
+                toast(t("Το «${event.channel}» κρύφτηκε στις φιλτραρισμένες προβολές. Επαναφορά: Επιλογές → Κανάλια.", "“${event.channel}” hidden in filtered views. Undo: Following → Channels."))
                 close()
             }) {
                 Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
