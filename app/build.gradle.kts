@@ -11,8 +11,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // CI (GitHub Actions) passes -PappVersionCode / -PappVersionName for every release build.
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 118
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.5.1"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 119
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

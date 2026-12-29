@@ -107,7 +107,7 @@ private const val LIVE_WINDOW_MIN = 150L
             }
             when (tab) {
                 0 -> ProgrammeScreen(state, onUpdate, onRefresh, onDismissError, { tab = it }, { detail = it }, { about = true })
-                3 -> ScoreScreen()
+                3 -> ScoreScreen(state, { tab = 1 }, onRefresh)
                 1 -> FollowingScreen(state, onUpdate)
                 2 -> SettingsScreen(state, onUpdate, onNotificationPermission, onExactPermission, onSystemSettings,
                     { toast(if (onTest()) t("Στάλθηκε δοκιμαστική ειδοποίηση.", "Test notification sent.")

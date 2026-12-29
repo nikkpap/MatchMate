@@ -2,6 +2,9 @@
 package gr.matchbell.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 @Composable fun FollowingScreen(state: AppSnapshot, update: UpdatePrefs) {
@@ -107,40 +113,52 @@ import androidx.compose.ui.unit.dp
                 }
                 item {
                     Panel(Modifier.fillMaxWidth()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            CommonTeams.forEach { name ->
-                                val rule = remember(name, teamSport, teamGender) { TeamRule(name, teamSport, teamGender) }
+                        val options = remember(state.events,prefs.teams,teamSport,teamGender) {
+                            teamOptions(state.events,prefs,teamSport,teamGender)
+                        }
+                        val suggestions = remember(options,customName) { teamSuggestions(options,customName) }
+                        val results = rememberLazyListState()
+                        LaunchedEffect(customName,teamSport,teamGender) { results.scrollToItem(0) }
+                        SearchField(customName,{ customName = it.take(80) },t("Αναζήτηση ομάδας","Search teams"))
+                        Text(t("Ομάδες","Teams")+" · "+suggestions.size,Modifier.padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 252.dp),state = results) {
+                            items(suggestions,key = { normalized(it) }) { name ->
+                                val rule = TeamRule(name,teamSport,teamGender)
                                 val selected = prefs.teams.any { it.key == rule.key }
-                                FilterChip(selected, {
-                                    update { p -> p.copy(teams = if (p.teams.any { it.key == rule.key }) p.teams.filterNot { it.key == rule.key } else p.teams + rule) }
-                                }, label = { Text(name) }, leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null)
+                                Row(Modifier.fillMaxWidth().toggleable(value = selected,role = Role.Checkbox) { checked ->
+                                    update { p -> p.copy(teams = if (checked) (p.teams + rule).distinctBy { it.key }
+                                        else p.teams.filterNot { it.key == rule.key }) }
+                                }.heightIn(min = 50.dp),verticalAlignment = Alignment.CenterVertically) {
+                                    Badge(teamBadge(teamSport,name),Modifier.size(24.dp))
+                                    val typed = customName.trim()
+                                    val accent = MaterialTheme.colorScheme.primary
+                                    val label = buildAnnotatedString {
+                                        if (typed.isNotEmpty() && normalized(name.take(typed.length)) == normalized(typed)) {
+                                            withStyle(SpanStyle(color = accent,fontWeight = FontWeight.Bold)) { append(name.take(typed.length)) }
+                                            append(name.drop(typed.length))
+                                        } else append(name)
+                                    }
+                                    Text(label,Modifier.weight(1f).padding(horizontal = 8.dp),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                    Checkbox(selected,null)
+                                }
                             }
                         }
-                        Spacer(Modifier.height(15.dp))
-                        Text(t("Άλλη ομάδα", "Another team"), fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(t("Γράψε το όνομα όπως εμφανίζεται στο πρόγραμμα. Π.χ. «ΠΑΟΚ Β» για τη δεύτερη ομάδα.",
-                            "Type the name as it appears in the schedule (usually Greek), e.g. “ΠΑΟΚ Β” for the reserve team."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(10.dp))
-                        val addCustom = {
-                            val rule = TeamRule(customName.trim(), teamSport, teamGender)
-                            update { p -> p.copy(teams = (p.teams + rule).distinctBy { it.key }) }
-                            customName = ""
-                        }
-                        OutlinedTextField(customName, { customName = it.take(80) }, label = { Text(t("Όνομα ομάδας", "Team name")) }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            trailingIcon = { IconButton(enabled = normalized(customName).isNotBlank(), onClick = addCustom) {
-                                Icon(Icons.Rounded.AddCircle, t("Προσθήκη ομάδας", "Add team"), tint = MaterialTheme.colorScheme.primary) } })
-                        // Live preview: how many broadcasts this name would match right now.
                         if (normalized(customName).isNotBlank()) {
-                            val preview = remember(customName, teamSport, teamGender, state.events) {
-                                val rule = TeamRule(customName.trim(), teamSport, teamGender); state.events.count { teamMatches(rule, it) }
+                            val preview = remember(customName,teamSport,teamGender,state.events) {
+                                val rule = TeamRule(customName.trim(),teamSport,teamGender)
+                                state.events.count { teamMatches(rule,it) }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(t("Ταιριάζει με $preview μεταδόσεις αυτής της εβδομάδας.", "Matches $preview broadcasts this week."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (preview > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+                            if (preview > 0) Text(t("Μεταδόσεις εβδομάδας · $preview","This week · $preview broadcasts"),
+                                color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (normalized(customName).isNotBlank() && options.none { normalized(it)==normalized(customName) }) {
+                            TextButton(onClick = {
+                                val rule = TeamRule(customName.trim(),teamSport,teamGender)
+                                update { p -> p.copy(teams = (p.teams + rule).distinctBy { it.key }) }
+                                customName = ""
+                            }) { Text(t("Προσθήκη ως νέα ομάδα","Add as new team")+" «"+customName.trim()+"»") }
                         }
                     }
                 }
@@ -262,7 +280,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable private fun SearchField(value: String, onChange: (String) -> Unit, label: String) {
     OutlinedTextField(value, onChange, label = { Text(label) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-        trailingIcon = if (value.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Clear, null) } }) else null,
+        trailingIcon = if (value.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Clear, LocalTxt.current("Καθαρισμός","Clear")) } }) else null,
         modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(15.dp))
 }
 
@@ -319,11 +337,13 @@ import androidx.compose.ui.unit.dp
                 Checkbox(checked, null)
             }
             if (checked && (teams.isNotEmpty() || chosen.isNotEmpty())) {
+                var teamQuery by rememberSaveable(tag.key) { mutableStateOf("") }
+                SearchField(teamQuery,{ teamQuery = it.take(80) },t("Αναζήτηση ομάδας","Search teams"))
                 FlowRow(Modifier.padding(start = 46.dp, end = 12.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     FilterChip(chosen.isEmpty(), { update { it.copy(competitionTeams = it.competitionTeams - tag.key) } },
                         label = { Text(t("Όλες οι ομάδες", "All teams")) })
-                    (chosen.sortedBy(::normalized) + teams).distinct().forEach { name ->
+                    teamSuggestions(chosen.toList() + teams,teamQuery).forEach { name ->
                         val on = name in chosen
                         FilterChip(on, { update {
                             val current = it.competitionTeams[tag.key].orEmpty()

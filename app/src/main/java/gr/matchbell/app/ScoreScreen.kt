@@ -25,31 +25,45 @@ import java.time.*
     }
 }
 
-@Composable fun ScoreScreen() {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun ScoreScreen(state: AppSnapshot, choose: () -> Unit, refresh: () -> Unit) {
     val t = LocalTxt.current
     var index by rememberSaveable { mutableIntStateOf(0) }
-    var table by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val table = mode == 1
+    val mine = mode == 2
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
     val league = leagues[index]
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val dated = !table && league.code != "GBL"
+    val dated = mine || (!table && league.code != "GBL")
     var today by remember { mutableStateOf(LocalDate.now(Athens)) }
     val date = today.plusDays(if (dated) offset.toLong() else 0L)
     val list = rememberLazyListState()
-    var rows by remember(league,table,date) { mutableStateOf<List<ScoreRow>>(emptyList()) }
-    var stamp by remember(league,table,date) { mutableStateOf("") }
+    val picks = remember(mine,state.events,state.prefs,today,date) {
+        if (mine) myMatches(state.events,state.prefs,today,date) else emptyList()
+    }
+    var rows by remember(league,mode,date,picks) {
+        mutableStateOf(picks.map { personalRow(it,emptyList()) })
+    }
+    var stamp by remember(league,mode,date,picks) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember(league,table,date) { mutableStateOf(false) }
-    LaunchedEffect(league,table,date) { list.scrollToItem(0) }
-    LaunchedEffect(league,table,date,reload,lifecycle) {
+    var error by remember(league,mode,date,picks) { mutableStateOf(false) }
+    LaunchedEffect(league,mode,date,picks) { list.scrollToItem(0) }
+    LaunchedEffect(league,mode,date,picks,reload,lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 busy = true
                 try {
-                    rows = withContext(Dispatchers.IO) { Scores.load(league,table,date) }
+                    if (mine) {
+                        val (updated,partial) = personalScores(picks,date)
+                        rows = updated
+                        error = partial
+                    } else {
+                        rows = withContext(Dispatchers.IO) { Scores.load(league,table,date) }
+                        error = false
+                    }
                     stamp = ZonedDateTime.now(Athens).format(t.pattern("HH:mm:ss"))
-                    error = false
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { error = true }
                 finally { busy = false }
@@ -60,38 +74,52 @@ import java.time.*
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(!table, { table = false }, { Text(t("Σκορ","Scores")) })
-            Spacer(Modifier.width(8.dp))
-            FilterChip(table, { table = true }, { Text(t("Βαθμολογία","Standings")) })
-            Spacer(Modifier.weight(1f))
-            IconButton({ reload++ }, enabled = !busy) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(t("Σκορ","Scores"),t("Βαθμολογία","Standings"),t("Για μένα","For me")).forEachIndexed { i,title ->
+                    FilterChip(mode == i, {
+                        if (i == 2 && !mine) offset = 0
+                        mode = i
+                    }, { Text(title) })
+                }
+            }
+            IconButton({ reload++; if (mine && !state.loading) refresh() }, enabled = !busy) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth = 2.dp)
                 else Icon(Icons.Rounded.Refresh,t("Ανανέωση","Refresh"))
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!mine) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(leagues) { i,l -> FilterChip(index == i,{ index = i },{ Text(l.title) }) }
         }
         if (dated) Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
-            IconButton({ offset-- },enabled = offset > -7) { Icon(Icons.Rounded.ChevronLeft,t("Προηγούμενη μέρα","Previous day")) }
+            IconButton({ offset-- },enabled = offset > (if (mine) 0 else -7)) { Icon(Icons.Rounded.ChevronLeft,t("Προηγούμενη μέρα","Previous day")) }
             TextButton({ offset = 0 }) {
                 Text((if (offset == 0) t("Σήμερα · ","Today · ") else "")+date.format(t.pattern("EEE d MMM")))
             }
-            IconButton({ offset++ },enabled = offset < 7) { Icon(Icons.Rounded.ChevronRight,t("Επόμενη μέρα","Next day")) }
+            IconButton({ offset++ },enabled = offset < (if (mine) 6 else 7)) { Icon(Icons.Rounded.ChevronRight,t("Επόμενη μέρα","Next day")) }
         }
-        Text(league.source + (if (!table && !dated) t(" · Αγωνιστική"," · Round") else "") +
+        if (mine) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(t("Αγώνες","Matches")+" · "+picks.size+if (stamp.isBlank()) "" else "  ·  $stamp",
+                Modifier.weight(1f),style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = choose) { Text(t("Επιλογές","Following")) }
+        } else Text(league.source + (if (!table && !dated) t(" · Αγωνιστική"," · Round") else "") +
             (if (stamp.isBlank()) "" else "  ·  $stamp") +
-            (if (table) (if (league.code == "E" || league.code == "nba") t(" · Νίκες–Ήττες"," · W–L") else t(" · Βαθμοί"," · Points")) else ""),
+            (if (table) (if (league.code in listOf("E","U","nba")) t(" · Νίκες–Ήττες"," · W–L") else t(" · Βαθμοί"," · Points")) else ""),
             style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (error) Text(t("Δεν έγινε ανανέωση. Έλεγξε την πηγή ή δοκίμασε ξανά.","Refresh failed. Check source or retry."),
+        if (error || (mine && state.error != null)) Text(t("Δεν ανανεώθηκαν όλα τα δεδομένα. Δοκίμασε ξανά.","Some data could not be refreshed. Retry."),
             color = MaterialTheme.colorScheme.error)
-        if (!busy && !error && rows.isEmpty()) Text(t("Δεν υπάρχουν αγώνες για αυτή την ημέρα.","No games for this date."),Modifier.padding(vertical = 24.dp))
+        if (mine && rows.isEmpty() && !state.prefs.hasSelections) {
+            EmptyState(Icons.Rounded.FavoriteBorder,t("Οι δικοί σου αγώνες","Your games"),
+                t("Διάλεξε ομάδες, διοργανώσεις ή αθλήματα για να δεις τα σκορ τους εδώ.",
+                  "Follow teams, competitions or sports to see their scores here."),t("Επιλογές","Following"),choose)
+        } else if (mine && state.loading && rows.isEmpty()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (!busy && !error && rows.isEmpty()) Text(t("Δεν υπάρχουν αγώνες για αυτή την ημέρα.","No games for this date."),Modifier.padding(vertical = 24.dp))
         LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rows) { r ->
                 Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text((if (r.live && !error) "● LIVE   " else "")+r.detail, style = MaterialTheme.typography.labelMedium,
-                            color = if (r.live && !error) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text((if (r.live && (!error || mine)) "● LIVE   " else "")+r.detail, style = MaterialTheme.typography.labelMedium,
+                            color = if (r.live && (!error || mine)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 listOf(r.name to r.logo,r.away to r.awayLogo).forEach { (name,url) ->

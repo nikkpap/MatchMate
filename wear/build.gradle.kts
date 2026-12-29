@@ -17,8 +17,8 @@ android {
         applicationId = "gr.matchbell.watch"
         minSdk = 28
         targetSdk = 35
-        versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 118
-        versionName = providers.gradleProperty("appVersionName").orNull ?: "0.5.1"
+        versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 119
+        versionName = providers.gradleProperty("appVersionName").orNull ?: "0.5.2"
     }
     sourceSets["main"].java.srcDir(sharedDir)
     compileOptions {

@@ -11,14 +11,14 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 data class League(val title: String, val code: String, val source: String = "ESPN")
-val leagues = listOf(League("EuroLeague", "E", "EuroLeague"), League("Super League", "gre.1"),
+val leagues = listOf(League("EuroLeague", "E", "EuroLeague"), League("EuroCup","U","EuroCup"), League("Super League", "gre.1"),
     League("GBL", "GBL", "ΕΣΑΚΕ"), League("Premier League", "eng.1"), League("NBA", "nba"),
     League("Champions League", "uefa.champions"), League("Europa League", "uefa.europa"),
     League("La Liga", "esp.1"), League("Serie A", "ita.1"), League("Bundesliga", "ger.1"),
     League("Ligue 1", "fra.1"), League("Conference League", "uefa.europa.conf"))
 data class ScoreRow(val name: String, val value: String, val detail: String,
                     val logo: String? = null, val away: String? = null, val awayLogo: String? = null,
-                    val live: Boolean = false, val gameCode: Int? = null)
+                    val live: Boolean = false, val gameCode: Int? = null, val kickoff: String? = null)
 
 private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 
@@ -46,16 +46,16 @@ object Scores {
 
     suspend fun load(league: League, table: Boolean, date: LocalDate): List<ScoreRow> {
         val code = league.code
-        val season = "E" + (date.year - if (date.monthValue < 7) 1 else 0)
+        val season = code + (date.year - if (date.monthValue < 7) 1 else 0)
         val euro = "https://api-live.euroleague.net"
         val esp = "https://site.api.espn.com/apis"
         val path = if (code == "nba") "basketball/nba" else "soccer/$code"
         val days = (if (code == "nba") listOf(date.minusDays(1),date) else listOf(date)).map { it.format(DateTimeFormatter.BASIC_ISO_DATE) }
         val rows = when {
             code == "GBL" -> gbl(read("https://www.esake.gr/el/action/Esake" + if (table) "Ranking" else "Results"),table)
-            code == "E" && table -> euroTable(read("$euro/v1/standings?seasonCode=$season"))
-            code == "E" -> coroutineScope {
-                euroGames(read("$euro/v2/competitions/E/seasons/$season/games"),date).map { row ->
+            (code == "E" || code == "U") && table -> euroTable(read("$euro/v1/standings?seasonCode=$season"))
+            code == "E" || code == "U" -> coroutineScope {
+                euroGames(read("$euro/v2/competitions/$code/seasons/$season/games"),date).map { row ->
                     async(Dispatchers.IO) {
                         if (row.gameCode == null) row else try {
                             val header = JSONObject(read("https://live.euroleague.net/api/Header?gamecode=${row.gameCode}&seasoncode=$season"))
@@ -92,7 +92,7 @@ object Scores {
             val info = if (type.text("name") == "STATUS_SCHEDULED") "" else type.text("shortDetail").orEmpty()
             fun team(o: JSONObject) = o.getJSONObject("team")
             ScoreRow(team(h).getString("displayName"), score, start.format(TimeFormat) + "  " + info,
-                team(h).text("logo"),team(a).getString("displayName"),team(a).text("logo"),live)
+                team(h).text("logo"),team(a).getString("displayName"),team(a).text("logo"),live,kickoff = start.format(TimeFormat))
         }
 
     fun standings(data: String): List<ScoreRow> {
@@ -115,9 +115,15 @@ object Scores {
         }
     }
 
-    fun euroTable(data: String) = Jsoup.parse(data,"",Parser.xmlParser()).select("team").map {
-        ScoreRow(it.select("ranking").text()+". "+it.select("name").text(),
-            it.select("wins").text()+"–"+it.select("losses").text(), "W – L")
+    fun euroTable(data: String): List<ScoreRow> {
+        val groups = Jsoup.parse(data,"",Parser.xmlParser()).select("group")
+        return groups.flatMapIndexed { index, group ->
+            val label = if (groups.size > 1) "Group ${'A' + index} · " else ""
+            group.select("team").map {
+                ScoreRow(it.select("ranking").text()+". "+it.select("name").text(),
+                    it.select("wins").text()+"–"+it.select("losses").text(),label+"W – L")
+            }
+        }
     }
 
     fun euroGames(data: String, day: LocalDate) = JSONObject(data).getJSONArray("data").objects()
@@ -134,7 +140,7 @@ object Scores {
             ScoreRow(team(h).getString("abbreviatedName"),score,
                 start.format(TimeFormat)+"  "+(if (done) "FT" else e.optString("gameStatus")),
                 team(h).optJSONObject("images")?.text("crest"),team(a).getString("abbreviatedName"),
-                team(a).optJSONObject("images")?.text("crest"),live,if (active) e.optInt("gameCode") else null)
+                team(a).optJSONObject("images")?.text("crest"),live,if (active) e.optInt("gameCode") else null,start.format(TimeFormat))
         }
 
     fun gbl(data: String, table: Boolean): List<ScoreRow> {
